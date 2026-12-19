@@ -1,12 +1,12 @@
 namespace AstalHyprlandFocusGrab {
 internal class Grab : Object {
-    private HyprlandFocusGrabV1? wl_grab;
+    private HyprlandFocusGrabV1 wl_grab;
     private const HyprlandFocusGrabV1Listener grab_listener = {
         handle_cleared,
     };
 
-    public Grab() {
-        wl_grab = GrabManager.get_default().create_grab();
+    public Grab(owned HyprlandFocusGrabV1 grab) {
+        wl_grab = (owned)grab;
         wl_grab.add_listener(grab_listener, this);
     }
 
@@ -14,10 +14,6 @@ internal class Grab : Object {
      * Add a surface to the grab. Doesn't take effect until commit() is called.
      */
     public void add(Wl.Surface surface) {
-        if (wl_grab == null) {
-            return;
-        }
-
         wl_grab.add_surface(surface);
     }
 
@@ -26,10 +22,6 @@ internal class Grab : Object {
      * Note that surfaces are removed automatically once they are unrealized.
      */
     public void remove(Wl.Surface surface) {
-        if (wl_grab == null) {
-            return;
-        }
-
         wl_grab.remove_surface(surface);
     }
 
@@ -37,10 +29,6 @@ internal class Grab : Object {
      * Apply the pending state. The grab will only be active if at least one surface was added to it.
      */
     public void commit() {
-        if (wl_grab == null) {
-            return;
-        }
-
         wl_grab.commit();
     }
 

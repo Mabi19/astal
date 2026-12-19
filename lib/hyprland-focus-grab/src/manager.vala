@@ -15,9 +15,9 @@ internal class GrabManager : Object {
 
     private HyprlandFocusGrabManagerV1? manager;
 
-    public HyprlandFocusGrabV1? create_grab() {
+    public Grab? create_grab() {
         if (manager != null) {
-            return manager.create_grab();
+            return new Grab(manager.create_grab());
         } else {
             return null;
         }

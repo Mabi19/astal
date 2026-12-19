@@ -12,7 +12,7 @@ internal struct WindowSignalHandlers {
  */
 public class GrabContext : Object {
     private Grab? grab;
-    private HashTable<Gtk.Window, WindowSignalHandlers?> windows;
+    private HashTable<unowned Gtk.Window, WindowSignalHandlers?> windows;
 
     /**
      * Whether the grab is active (a click outside any surface added to this object will be consumed).
@@ -24,21 +24,28 @@ public class GrabContext : Object {
         }
 
         set {
+            var manager = GrabManager.get_default();
+            if (manager == null) {
+                return;
+            }
+
             // create or destroy the grab
             if (value) {
                 if (grab != null) {
                     return;
                 }
-                assert_null(grab);
-                grab = new Grab();
-                windows.foreach((window) => {
+                grab = manager.create_grab();
+                if (grab == null) {
+                    return;
+                }
+                windows.foreach((window, handlers) => {
                         unowned var surf = get_wl_surface_for_window(window);
                         if (surf != null) {
                             grab.add(surf);
                         }
                     });
-                grab.commit();
                 grab.cleared.connect(handle_cleared);
+                grab.commit();
             } else {
                 if (grab == null) {
                     return;
@@ -49,14 +56,25 @@ public class GrabContext : Object {
     }
 
     construct {
-        windows = new HashTable<Gtk.Window, WindowSignalHandlers?>(null, null);
+        windows = new HashTable<unowned Gtk.Window, WindowSignalHandlers?>(direct_hash, direct_equal);
+    }
+
+    public override void dispose() {
+        grab = null;
+        windows.remove_all();
+        base.dispose();
     }
 
     /** Add a window to the grab, which means its surfaces will be normally interactable while the grab is active. */
     public void add(Gtk.Window window) {
-        WindowSignalHandlers? handlers = {};
-        handlers.realize = Signal.connect_object(window, "realize", (Callback)call_handle_realized, this, 0);
-        handlers.destroy = Signal.connect_object(window, "destroy", (Callback)call_destroy, this, 0);
+        if (windows.contains(window)) {
+            return;
+        }
+
+        WindowSignalHandlers? handlers = WindowSignalHandlers() {
+            realize = Signal.connect_object(window, "realize", (Callback)call_handle_realized, this, 0),
+            destroy = Signal.connect_object(window, "destroy", (Callback)call_destroy, this, 0),
+        };
         windows.set(window, handlers);
 
         unowned var surf = get_wl_surface_for_window(window);
@@ -71,13 +89,13 @@ public class GrabContext : Object {
      * it is called automatically when the window is destroyed.
      */
     public void remove(Gtk.Window window) {
-        bool exists;
-        WindowSignalHandlers? handlers = windows.take(window, out exists);
-        if (!exists) {
+        unowned WindowSignalHandlers? handlers = windows.lookup(window);
+        if (handlers == null) {
             return;
         }
         window.disconnect(handlers.realize);
         window.disconnect(handlers.destroy);
+        windows.remove(window);
 
         unowned var surf = get_wl_surface_for_window(window);
         if ((grab != null) && (surf != null)) {
@@ -99,7 +117,10 @@ public class GrabContext : Object {
 
     private void handle_realized(Gtk.Window window) {
         if (grab != null) {
-            grab.add(get_wl_surface_for_window(window));
+            unowned var surf = get_wl_surface_for_window(window);
+            // The surface should exist by definition.
+            assert_nonnull(surf);
+            grab.add(surf);
             grab.commit();
         }
     }
